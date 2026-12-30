@@ -153,6 +153,39 @@
 
   .no-data{ color:var(--muted); font-size:12px; }
 
+  /* ===== 月度矩阵表 ===== */
+  .ds-toolbar{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; }
+  .ds-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+  .ds-chip{ cursor:pointer; font-size:12px; padding:5px 11px; border-radius:999px; border:1px solid var(--panel-border); background:rgba(255,255,255,.04); color:#cfd9e8; font-family:inherit; }
+  .ds-chip:hover{ background:rgba(255,255,255,.09); }
+  .ds-chip.active{ background:#2a4a7a; border-color:#3b7ddd; color:#fff; }
+  .ds-search{ background:rgba(255,255,255,.05); border:1px solid var(--panel-border); color:var(--text); border-radius:8px; padding:6px 10px; font-size:12px; width:150px; font-family:inherit; outline:none; }
+  .ds-search:focus{ border-color:#3b7ddd; }
+  .ds-sel{ background:#131f33; border:1px solid var(--panel-border); color:var(--text); border-radius:8px; padding:6px 8px; font-size:12px; font-family:inherit; }
+  .ds-count{ font-size:11.5px; color:var(--muted); margin-left:auto; }
+  .ds-hint{ font-size:11px; color:var(--muted); width:100%; }
+  .matrix-wrap{ overflow:auto; max-height:76vh; border:1px solid var(--panel-border); border-radius:12px; background:rgba(19,31,51,.6); }
+  table.matrix{ border-collapse:separate; border-spacing:0; font-size:11.5px; width:max-content; min-width:100%; }
+  table.matrix th, table.matrix td{ padding:6px 7px; text-align:right; white-space:nowrap; border-bottom:1px solid var(--panel-border); }
+  table.matrix thead th{ position:sticky; top:0; background:#16233c; color:#9db2d2; font-weight:600; font-size:10.5px; z-index:3; }
+  table.matrix thead tr:nth-child(2) th{ top:25px; }
+  table.matrix thead th.col-name{ left:0; z-index:6; text-align:left; }
+  table.matrix thead th.col-trend{ right:0; z-index:6; }
+  table.matrix td.col-name{ position:sticky; left:0; z-index:2; background:#101c30; text-align:left; min-width:186px; max-width:236px; }
+  table.matrix td.trend-cell{ position:sticky; right:0; z-index:2; background:#101c30; width:150px; min-width:150px; padding:4px 8px; cursor:pointer; }
+  .trend-cell svg{ width:100%; height:34px; display:block; }
+  table.matrix tbody tr:hover td{ background:#16263f; }
+  table.matrix tbody tr:hover td.col-name, table.matrix tbody tr:hover td.trend-cell{ background:#16263f; }
+  .mcell{ cursor:pointer; }
+  .mcell.empty{ color:#3a4a63; cursor:default; }
+  .ind-name{ font-size:12px; font-weight:700; color:#e8eef7; display:flex; align-items:center; gap:5px; }
+  .ind-dot{ width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
+  .ind-unit{ font-size:10px; color:var(--muted); font-weight:400; }
+  .ind-sub{ font-size:10px; color:var(--muted); margin-top:2px; }
+  .mv{ cursor:pointer; background:rgba(59,125,221,.18); border:1px solid #3b7ddd; color:#cfe0ff; border-radius:5px; font-size:10px; padding:0 5px; margin-left:2px; font-family:inherit; }
+  .mv:hover{ background:rgba(59,125,221,.35); }
+  .ds-footnote{ font-size:11px; color:var(--muted); margin-top:8px; }
+
   @media (max-width: 680px){
     header{ height:48px; padding:0 10px; } header h1{ font-size:15px; } header .sub{ display:none; } header .count{ font-size:10.5px; padding:3px 8px; }
     #graphWrap{ height:72vh; min-height:420px; }
@@ -167,6 +200,15 @@
     .charts-grid{ grid-template-columns:1fr; }
     table.summary{ font-size:11px; }
     table.summary th, table.summary td{ padding:6px 6px; }
+    .ds-toolbar{ gap:6px; }
+    .ds-search{ width:118px; }
+    .matrix-wrap{ max-height:72vh; }
+    table.matrix{ font-size:10.5px; }
+    table.matrix th, table.matrix td{ padding:5px 5px; }
+    table.matrix td.col-name{ min-width:148px; max-width:170px; }
+    table.matrix td.trend-cell{ width:96px; min-width:96px; }
+    .trend-cell svg{ height:28px; }
+    .ind-name{ font-size:11px; }
     .modal-inner{ max-height:92vh; }
   }
 </style>
@@ -214,7 +256,7 @@
 <section id="dataSection">
   <div class="ds-head">
     <h2>指标数据与趋势（2025-01 至今）</h2>
-    <div class="ds-sub">宏观指标按月呈现；市场/黄金类指标为月度统计，点「查看每日」或点图表可展开每日值。数据来源：东方财富数据中心。</div>
+    <div class="ds-sub">指标为行、月份为竖列；每行末尾是该指标的趋势图。宏观按月；市场/黄金类点月度值或趋势图可展开每日值。支持按类别筛选、搜索、排序和自定义排列。数据来源：东方财富数据中心。</div>
     <div class="ds-note">涨跌用「红涨绿跌」（A股习惯）；上方的网络图里绿线=正向传导、红线=负向传导，两者含义不同。</div>
   </div>
   <div id="dataContent"></div>
@@ -624,86 +666,236 @@ function lineChartSVG(points, color, height){
   </svg>`;
 }
 
-function buildSummaryTable(){
-  const rows = [];
-  GROUPS.forEach(([gname, ids]) => {
-    ids.forEach(id => { const s = SERIES[id]; if (!s) return;
-      const pts = s.monthly || [];
-      const [cur, prev] = last2(pts);
-      const [mn, mx] = rangeOf(pts);
-      const mean = meanOf(pts);
-      const latestDate = pts.length ? pts[pts.length-1][0] : '—';
-      rows.push({ gname, id, name: s.name, unit: s.unit, cur, prev, mn, mx, mean, latestDate });
+/* --- 月度矩阵：指标为行、月份为竖列、末尾趋势图 --- */
+function colorOf(s){
+  if (s.kind === 'market') return s.country === 'cn' ? '#e64545' : s.country === 'us' ? '#3b7ddd' : '#f4a700';
+  return s.country === 'cn' ? '#e64545' : '#3b7ddd';
+}
+function fmtCell(v){
+  if (v == null) return '';
+  const a = Math.abs(v);
+  if (a >= 10000) return (v/10000).toFixed(2) + '万';
+  if (a >= 1000) return v.toFixed(0);
+  if (a >= 100) return v.toFixed(1);
+  if (a >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+function defaultCustomOrder(){ return GROUPS.flatMap(([g,ids]) => ids); }
+function loadCustomOrder(){
+  try { const o = JSON.parse(localStorage.getItem('ds_custom_order') || 'null'); if (Array.isArray(o) && o.length) return o; } catch(e){}
+  return defaultCustomOrder();
+}
+function saveCustomOrder(){ try { localStorage.setItem('ds_custom_order', JSON.stringify(DS.customOrder)); } catch(e){} }
+const DS = { group:'all', query:'', sort:'default', months:'all', customOrder: loadCustomOrder() };
+window.DS = DS;
+defaultCustomOrder().forEach(id => { if (!DS.customOrder.includes(id)) DS.customOrder.push(id); });
+
+function allItems(){
+  const out = [];
+  GROUPS.forEach(([gname, ids]) => ids.forEach(id => { const s = SERIES[id]; if (s) out.push({ id, gname, s }); }));
+  return out;
+}
+function matchFilter(it){
+  if (DS.group !== 'all' && it.gname !== DS.group) return false;
+  if (DS.query){
+    const q = DS.query.trim().toLowerCase();
+    if (q && !(it.s.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q))) return false;
+  }
+  return true;
+}
+function sortValueKey(it){
+  const pts = it.s.monthly || [];
+  const [cur, prev] = last2(pts);
+  const mean = meanOf(pts);
+  return { cur, prev, chg: (cur==null||prev==null) ? null : cur - prev, mean };
+}
+function filteredItems(){
+  let items = allItems().filter(matchFilter);
+  if (DS.sort === 'custom'){
+    const idx = new Map(DS.customOrder.map((id,i) => [id,i]));
+    items.sort((a,b) => (idx.has(a.id)?idx.get(a.id):1e9) - (idx.has(b.id)?idx.get(b.id):1e9));
+  } else if (DS.sort !== 'default'){
+    const dir = DS.sort.endsWith('_asc') ? 1 : -1;
+    const key = DS.sort.replace(/_(asc|desc)$/, '');
+    items.sort((a,b) => {
+      if (key === 'name') return a.s.name.localeCompare(b.s.name, 'zh') * dir;
+      const ka = sortValueKey(a), kb = sortValueKey(b);
+      let va, vb;
+      if (key === 'latest'){ va = ka.cur; vb = kb.cur; }
+      else if (key === 'chg'){ va = ka.chg; vb = kb.chg; }
+      else if (key === 'mean'){ va = ka.mean; vb = kb.mean; }
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (va - vb) * dir;
     });
-  });
-  let html = `<table class="summary"><thead><tr><th>指标</th><th>最新值</th><th>较上期</th><th>单位</th><th>区间最低</th><th>区间最高</th><th>均值</th><th>最新日期</th></tr></thead><tbody>`;
-  rows.forEach(r => {
-    const dc = deltaCls(r.cur, r.prev);
-    html += `<tr data-id="${esc(r.id)}" onclick="scrollToCard('${esc(r.id)}')">
-      <td>${esc(r.name)}</td>
-      <td><b>${fmtNum(r.cur)}</b></td>
-      <td class="${dc}">${deltaArrow(r.cur,r.prev)} ${r.prev==null?'—':fmtNum(r.cur - r.prev)}</td>
-      <td>${esc(r.unit||'')}</td>
-      <td>${fmtNum(r.mn)}</td><td>${fmtNum(r.mx)}</td><td>${fmtNum(r.mean)}</td>
-      <td>${esc(r.latestDate)}</td></tr>`;
-  });
-  html += '</tbody></table>';
-  return html;
+  }
+  return items;
+}
+function allMonths(){
+  const set = new Set();
+  Object.values(SERIES).forEach(s => (s.monthly || []).forEach(p => set.add(p[0])));
+  return [...set].sort();
+}
+function visibleMonths(){
+  let ms = allMonths();
+  if (DS.months === '2025') ms = ms.filter(m => m.startsWith('2025'));
+  else if (DS.months === '2026') ms = ms.filter(m => m.startsWith('2026'));
+  else if (DS.months === 'recent12') ms = ms.slice(-12);
+  return ms;
+}
+function monthCellMap(s){
+  const map = new Map();
+  const pts = s.monthly || [];
+  for (let i = 0; i < pts.length; i++){
+    const v = pts[i][1];
+    const prev = i > 0 ? pts[i-1][1] : null;
+    map.set(pts[i][0], { v, cls: deltaCls(v, prev) });
+  }
+  return map;
 }
 
-function buildChartCards(){
-  let html = '';
-  GROUPS.forEach(([gname, ids]) => {
-    html += `<div class="group-title">${esc(gname)}</div><div class="charts-grid">`;
-    ids.forEach(id => {
-      const s = SERIES[id]; if (!s) return;
-      const pts = s.monthly || [];
-      const [cur, prev] = last2(pts);
-      const dc = deltaCls(cur, prev);
-      const color = s.kind === 'market' ? (s.country === 'cn' ? '#e64545' : s.country === 'us' ? '#3b7ddd' : '#f4a700') : (s.country === 'cn' ? '#e64545' : '#3b7ddd');
-      const [mn, mx] = rangeOf(pts);
-      const isMarket = s.kind === 'market' && s.daily && s.daily.length;
-      html += `<div class="chart-card ${isMarket?'clickable':''}" id="card-${esc(id)}" ${isMarket?`onclick="openDaily('${esc(id)}')"`:''}>
-        <div class="cc-head"><div class="cc-title">${esc(s.name)}<span class="cc-unit">${esc(s.unit||'')}</span></div>
-          <div class="cc-latest">${fmtNum(cur)}<span class="delta ${dc}">${deltaArrow(cur,prev)} ${prev==null?'':fmtNum(cur-prev)}</span></div></div>
-        <div class="cc-chart">${lineChartSVG(pts, color, 110)}</div>
-        <div class="cc-axis"><span>${esc(pts.length?pts[0][0]:'')}</span><span>${esc(pts.length?pts[pts.length-1][0]:'')}</span></div>
-        <div class="cc-foot"><span>${isMarket?'月度 · 点击查看每日':'月度'} · 区间 ${fmtNum(mn)}~${fmtNum(mx)}</span>${isMarket?'<button class="cc-daily">查看每日</button>':''}</div>
-      </div>`;
+function renderMatrix(){
+  const wrap = document.getElementById('dsTableWrap');
+  if (!wrap) return;
+  const items = filteredItems();
+  const months = visibleMonths();
+  const years = [];
+  months.forEach(m => { const y = m.slice(0,4); let g = years[years.length-1]; if (!g || g.year !== y){ g = { year: y, months: [] }; years.push(g); } g.months.push(m); });
+  let head1 = `<tr><th class="col-name" rowspan="2">指标</th>`;
+  years.forEach(g => { head1 += `<th class="col-year" colspan="${g.months.length}">${esc(g.year)}年</th>`; });
+  head1 += `<th class="col-trend" rowspan="2">趋势图</th></tr>`;
+  let head2 = `<tr>`;
+  years.forEach(g => g.months.forEach(m => { head2 += `<th class="col-month">${esc(m.slice(5))}月</th>`; }));
+  head2 += `</tr>`;
+  let body = '';
+  items.forEach(it => {
+    const s = it.s;
+    const pts = s.monthly || [];
+    const [cur, prev] = last2(pts);
+    const dc = deltaCls(cur, prev);
+    const color = colorOf(s);
+    const cmap = monthCellMap(s);
+    const isMkt = s.kind === 'market' && s.daily && s.daily.length;
+    let cells = '';
+    months.forEach(m => {
+      const c = cmap.get(m);
+      if (c) cells += `<td class="mcell ${c.cls}" onclick="openDetail('${esc(it.id)}')" title="${esc(m)}">${fmtCell(c.v)}</td>`;
+      else cells += `<td class="mcell empty">·</td>`;
     });
-    html += '</div>';
+    const mvBtns = (DS.sort === 'custom') ? `<button class="mv" onclick="event.stopPropagation();dsMove('${esc(it.id)}',-1)" title="上移">↑</button><button class="mv" onclick="event.stopPropagation();dsMove('${esc(it.id)}',1)" title="下移">↓</button>` : '';
+    body += `<tr>
+      <td class="col-name">
+        <div class="ind-name"><span class="ind-dot" style="background:${color}"></span>${esc(s.name)}${s.unit?`<span class="ind-unit">${esc(s.unit)}</span>`:''}${mvBtns}</div>
+        <div class="ind-sub">最新 <b>${fmtNum(cur)}</b> <span class="${dc}">${deltaArrow(cur,prev)}${prev==null?'':fmtNum(cur-prev)}</span>${isMkt?' · 点数值看每日':''}</div>
+      </td>
+      ${cells}
+      <td class="trend-cell" onclick="openDetail('${esc(it.id)}')" title="点击查看${isMkt?'每日':'月度'}详情">${lineChartSVG(pts, color, 34)}</td>
+    </tr>`;
   });
-  return html;
+  if (!items.length){
+    wrap.innerHTML = `<div class="no-data" style="padding:18px;">没有匹配的指标，换个筛选条件试试。</div>`;
+  } else {
+    wrap.innerHTML = `<div class="matrix-wrap"><table class="matrix"><thead>${head1}${head2}</thead><tbody>${body}</tbody></table></div>
+      <div class="ds-footnote">共显示 ${items.length} / ${allItems().length} 个指标 · 月度共 ${months.length} 列（季度指标只在季末月份有值）· 点击数值或趋势图查看详情</div>`;
+  }
+  const cnt = document.getElementById('dsCount');
+  if (cnt) cnt.textContent = `显示 ${items.length} / ${allItems().length} 个指标`;
+  const sg = document.getElementById('dsSort'); if (sg) sg.value = DS.sort;
+  const sm = document.getElementById('dsMonths'); if (sm) sm.value = DS.months;
+  document.querySelectorAll('.ds-chip').forEach(ch => ch.classList.toggle('active', ch.getAttribute('data-group') === DS.group));
+  const hint = document.getElementById('dsHint');
+  if (hint) hint.textContent = DS.sort === 'custom' ? '自定义排列：用每行名称右侧的 ↑ ↓ 调整顺序，顺序会自动保存到本机浏览器。' : '提示：排序选「自定义排列」后，可用每行的 ↑ ↓ 调整指标顺序。';
 }
 
-window.scrollToCard = function(id){
-  const el = document.getElementById('card-' + id);
-  if (el){ el.scrollIntoView({ behavior:'smooth', block:'center' }); el.style.boxShadow = '0 0 0 2px #3b7ddd'; setTimeout(()=>{ el.style.boxShadow=''; }, 1500); }
-};
+function dsSetGroup(g){ DS.group = g; renderMatrix(); }
+function dsSetQuery(q){ DS.query = q; renderMatrix(); }
+function dsSetSort(v){
+  if (v === 'custom' && DS.sort !== 'custom'){
+    const ids = filteredItems().map(x => x.id);
+    const rest = DS.customOrder.filter(id => !ids.includes(id));
+    DS.customOrder = ids.concat(rest);
+    saveCustomOrder();
+  }
+  DS.sort = v; renderMatrix();
+}
+function dsSetMonths(v){ DS.months = v; renderMatrix(); }
+function dsMove(id, dir){
+  const items = filteredItems();
+  const vis = new Set(items.map(x => x.id));
+  const idx = DS.customOrder.indexOf(id);
+  if (idx < 0) return;
+  let j = idx + dir;
+  while (j >= 0 && j < DS.customOrder.length && !vis.has(DS.customOrder[j])) j += dir;
+  if (j < 0 || j >= DS.customOrder.length) return;
+  const other = DS.customOrder[j];
+  DS.customOrder[idx] = other; DS.customOrder[j] = id;
+  saveCustomOrder(); renderMatrix();
+}
+window.dsSetGroup = dsSetGroup; window.dsSetQuery = dsSetQuery; window.dsSetSort = dsSetSort;
+window.dsSetMonths = dsSetMonths; window.dsMove = dsMove;
+
+function buildToolbar(){
+  return `<div class="ds-toolbar">
+    <div class="ds-chips">
+      <button class="ds-chip active" data-group="all" onclick="dsSetGroup('all')">全部</button>
+      <button class="ds-chip" data-group="中国宏观" onclick="dsSetGroup('中国宏观')">中国宏观</button>
+      <button class="ds-chip" data-group="美国宏观" onclick="dsSetGroup('美国宏观')">美国宏观</button>
+      <button class="ds-chip" data-group="市场与黄金" onclick="dsSetGroup('市场与黄金')">市场与黄金</button>
+    </div>
+    <input class="ds-search" id="dsSearch" placeholder="搜索指标名称…" oninput="dsSetQuery(this.value)" value="${esc(DS.query)}">
+    <select class="ds-sel" id="dsSort" onchange="dsSetSort(this.value)">
+      <option value="default">默认顺序</option>
+      <option value="custom">自定义排列（↑↓）</option>
+      <option value="latest_desc">最新值 高→低</option>
+      <option value="latest_asc">最新值 低→高</option>
+      <option value="chg_desc">较上期 高→低</option>
+      <option value="chg_asc">较上期 低→高</option>
+      <option value="mean_desc">区间均值 高→低</option>
+      <option value="mean_asc">区间均值 低→高</option>
+      <option value="name_asc">名称 A→Z</option>
+      <option value="name_desc">名称 Z→A</option>
+    </select>
+    <select class="ds-sel" id="dsMonths" onchange="dsSetMonths(this.value)">
+      <option value="all">全部月份</option>
+      <option value="2026">仅 2026 年</option>
+      <option value="2025">仅 2025 年</option>
+      <option value="recent12">近 12 个月</option>
+    </select>
+    <span class="ds-count" id="dsCount"></span>
+    <div class="ds-hint" id="dsHint"></div>
+  </div>`;
+}
 
 const dailyModal = document.getElementById('dailyModal');
-function openDaily(id){
-  const s = SERIES[id]; if (!s || !s.daily) return;
-  document.getElementById('dailyTitle').textContent = s.name + ' · 每日值';
-  const color = s.country === 'cn' ? '#e64545' : s.country === 'us' ? '#3b7ddd' : '#f4a700';
-  document.getElementById('dailyChart').innerHTML = lineChartSVG(s.daily, color, 260);
+function openDetail(id){
+  const s = SERIES[id]; if (!s) return;
+  const isDaily = s.kind === 'market' && s.daily && s.daily.length;
+  const pts = isDaily ? s.daily : (s.monthly || []);
+  const color = colorOf(s);
+  document.getElementById('dailyTitle').textContent = s.name + (isDaily ? ' · 每日值' : ' · 月度值');
+  document.getElementById('dailyChart').innerHTML = lineChartSVG(pts, color, 260);
   let rows = '';
-  const rev = [...s.daily].reverse().slice(0, 120);
+  const rev = [...pts].reverse().slice(0, isDaily ? 120 : 60);
   rev.forEach(([d, v], i) => {
     const prev = i + 1 < rev.length ? rev[i+1][1] : null;
     const dc = deltaCls(v, prev);
     rows += `<tr><td>${esc(d)}</td><td><b>${fmtNum(v)}</b></td><td class="${dc}">${deltaArrow(v,prev)} ${prev==null?'':fmtNum(v-prev)}</td></tr>`;
   });
-  document.getElementById('dailyTable').innerHTML = `<thead><tr><th>日期</th><th>收盘</th><th>较上一日</th></tr></thead><tbody>${rows}</tbody>`;
+  const lab = isDaily ? '日期' : '月份', lab2 = isDaily ? '收盘' : '数值', lab3 = isDaily ? '较上一日' : '较上期';
+  document.getElementById('dailyTable').innerHTML = `<thead><tr><th>${lab}</th><th>${lab2}</th><th>${lab3}</th></tr></thead><tbody>${rows}</tbody>`;
   dailyModal.classList.add('open');
 }
+window.openDetail = openDetail;
+window.openDaily = openDetail;
 document.getElementById('dailyClose').addEventListener('click', () => dailyModal.classList.remove('open'));
 dailyModal.addEventListener('click', (e) => { if (e.target === dailyModal) dailyModal.classList.remove('open'); });
 
 function renderDataSection(){
   const el = document.getElementById('dataContent');
   if (!Object.keys(SERIES).length){ el.innerHTML = '<div class="no-data">数据未加载（series.json 未注入）。</div>'; return; }
-  el.innerHTML = buildSummaryTable() + buildChartCards();
+  el.innerHTML = buildToolbar() + '<div id="dsTableWrap"></div>';
+  renderMatrix();
 }
 
 /* 启动 */
