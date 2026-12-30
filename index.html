@@ -65,6 +65,11 @@
   .cyc-rate .val{ font-size:18px; font-weight:800; } .cyc-rate .lab{ font-size:10.5px; color:var(--muted); }
   .cyc-note{ margin-top:4px; font-size:10.5px; color:#aebdd6; line-height:1.5; }
   .cyc-foot{ margin-top:7px; padding-top:6px; border-top:1px dashed var(--panel-border); font-size:10.5px; color:#e8d28a; line-height:1.55; }
+  .cyc-toggle{ margin-left:auto; cursor:pointer; font-weight:400; font-size:11px; color:#7fb2ff; user-select:none; }
+  .cyc-mini{ display:none; font-size:11px; color:#aebdd6; line-height:1.5; margin-top:2px; }
+  .cycle-card.collapsed .cyc-body, .cycle-card.collapsed .cyc-foot{ display:none; }
+  .cycle-card.collapsed .cyc-head{ margin-bottom:0; }
+  .cycle-card.collapsed .cyc-mini{ display:block; }
 
   #detail{ position:absolute; top:12px; right:14px; bottom:12px; width:320px; z-index:18; background:rgba(19,31,51,.97);
     border:1px solid var(--panel-border); border-radius:13px; overflow-y:auto; box-shadow:0 12px 40px rgba(0,0,0,.45);
@@ -222,7 +227,8 @@
 
 <div id="graphWrap">
   <div class="cycle-card" id="cycleCard">
-    <div class="cyc-head">当前利率周期 <span class="cyc-asof" id="cycAsof"></span></div>
+    <div class="cyc-head">当前利率周期 <span class="cyc-asof" id="cycAsof"></span><span class="cyc-toggle" id="cycToggle">收起 ▲</span></div>
+    <div class="cyc-mini" id="cycMini"></div>
     <div class="cyc-body" id="cycBody"></div>
     <div class="cyc-foot">🔑 周期决定解读方向：加息周期里「数据强」常被解读为利空；宽松周期里「数据弱」常被解读为利好。</div>
   </div>
@@ -490,30 +496,55 @@ function contentBox(){
   nodes.forEach(n => { minX=Math.min(minX,n.x-n.r-40); maxX=Math.max(maxX,n.x+n.r+40); minY=Math.min(minY,n.y-n.r-40); maxY=Math.max(maxY,n.y+n.r+40); });
   return { minX, maxX, minY, maxY };
 }
-function fitZoomNow(){
+function safeArea(){
   const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
-  const b = contentBox(); const bw = b.maxX-b.minX, bh = b.maxY-b.minY;
-  return Math.max(0.12, Math.min((w-40)/bw, (h-100)/bh, 1.4));
+  const wr = wrap.getBoundingClientRect();
+  let top = 10, bottom = 10, left = 10, right = 10;
+  const card = document.getElementById('cycleCard');
+  if (card){
+    const cr = card.getBoundingClientRect();
+    if (cr.height > 0) top = Math.max(top, cr.bottom - wr.top + 8);
+  }
+  const ctl = document.querySelector('.controls');
+  if (ctl){
+    const rr = ctl.getBoundingClientRect();
+    if (rr.top - wr.top > h * 0.5) bottom = Math.max(bottom, h - (rr.top - wr.top) + 10);
+  }
+  if (top + bottom > h - 120){ top = Math.min(top, h * 0.42); bottom = Math.min(bottom, h * 0.2); }
+  return { left: left, top: top, right: w - right, bottom: h - bottom, w: w, h: h };
+}
+function fitZoomNow(){
+  const s = safeArea(); const b = contentBox();
+  const sw = Math.max(40, s.right - s.left), sh = Math.max(40, s.bottom - s.top);
+  const bw = b.maxX-b.minX, bh = b.maxY-b.minY;
+  return Math.max(0.12, Math.min(sw/bw, sh/bh, 1.4));
 }
 function clampView(){
-  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
-  const b = contentBox();
-  const padX = 14, padY = 14;
-  const minPX = padX - b.minX*zoom, maxPX = w - padX - b.maxX*zoom;
-  const minPY = padY - b.minY*zoom, maxPY = h - padY - b.maxY*zoom;
-  if (minPX <= maxPX) panX = Math.min(Math.max(panX, minPX), maxPX);
-  else panX = w/2 - ((b.minX+b.maxX)/2)*zoom;
-  if (minPY <= maxPY) panY = Math.min(Math.max(panY, minPY), maxPY);
-  else panY = h/2 - ((b.minY+b.maxY)/2)*zoom;
+  const s = safeArea(); const b = contentBox();
+  const sw = s.right - s.left, sh = s.bottom - s.top;
+  const cw = (b.maxX-b.minX)*zoom, ch = (b.maxY-b.minY)*zoom;
+  if (cw <= sw){
+    const minPX = s.left - b.minX*zoom, maxPX = s.right - b.maxX*zoom;
+    panX = Math.min(Math.max(panX, minPX), maxPX);
+  } else {
+    const minPX = s.right - b.maxX*zoom, maxPX = s.left - b.minX*zoom;
+    panX = Math.min(Math.max(panX, minPX), maxPX);
+  }
+  if (ch <= sh){
+    const minPY = s.top - b.minY*zoom, maxPY = s.bottom - b.maxY*zoom;
+    panY = Math.min(Math.max(panY, minPY), maxPY);
+  } else {
+    const minPY = s.bottom - b.maxY*zoom, maxPY = s.top - b.minY*zoom;
+    panY = Math.min(Math.max(panY, minPY), maxPY);
+  }
   updateTransform();
 }
 function fitView(){
-  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
-  const b = contentBox(); const bw = b.maxX-b.minX, bh = b.maxY-b.minY;
-  const z = Math.max(0.12, Math.min((w-40)/bw, (h-100)/bh, 1.4));
-  zoom = z;
+  const s = safeArea(); const b = contentBox();
+  zoom = fitZoomNow();
   const cx = (b.minX+b.maxX)/2, cy = (b.minY+b.maxY)/2;
-  panX = w/2 - cx*zoom; panY = (h+30)/2 - cy*zoom;
+  panX = (s.left+s.right)/2 - cx*zoom;
+  panY = (s.top+s.bottom)/2 - cy*zoom;
   clampView();
 }
 
@@ -591,7 +622,7 @@ function updatePinch(){
   const [a,b] = twoPointers(); const dist = Math.hypot(a.x-b.x,a.y-b.y);
   const r = wrap.getBoundingClientRect(); const sx = (a.x+b.x)/2 - r.left, sy = (a.y+b.y)/2 - r.top;
   const before = screenToWorld(sx, sy);
-  zoom = Math.min(fitZoomNow(), Math.max(0.12, pinchInfo.zoom * dist / Math.max(1, pinchInfo.dist)));
+  zoom = Math.min(Math.min(3, fitZoomNow()*2.2), Math.max(0.12, pinchInfo.zoom * dist / Math.max(1, pinchInfo.dist)));
   panX = sx - before.x*zoom; panY = sy - before.y*zoom; clampView();
 }
 svg.addEventListener('pointerdown', (ev) => {
@@ -611,10 +642,14 @@ svg.addEventListener('pointermove', (ev) => {
   if (dragNode){
     const w = screenToWorld(ev.clientX, ev.clientY); if (!dragOff) dragOff = { dx: w.x - dragNode.x, dy: w.y - dragNode.y };
     let nx = w.x - dragOff.dx, ny = w.y - dragOff.dy;
-    const W = wrap.clientWidth || window.innerWidth, H = wrap.clientHeight || window.innerHeight;
-    const marg = (dragNode.r + 40) * zoom, edge = 14;
-    const sx = Math.min(Math.max(nx*zoom + panX, edge + marg), Math.max(edge + marg, W - edge - marg));
-    const sy = Math.min(Math.max(ny*zoom + panY, edge + marg), Math.max(edge + marg, H - edge - marg));
+    const sa = safeArea();
+    const marg = (dragNode.r + 30) * zoom;
+    let sx = nx*zoom + panX, sy = ny*zoom + panY;
+    const midX = (sa.left + sa.right)/2, midY = (sa.top + sa.bottom)/2;
+    const loX = Math.min(sa.left + marg, midX), hiX = Math.max(sa.right - marg, midX);
+    const loY = Math.min(sa.top + marg, midY), hiY = Math.max(sa.bottom - marg, midY);
+    sx = Math.min(Math.max(sx, loX), hiX);
+    sy = Math.min(Math.max(sy, loY), hiY);
     dragNode.x = (sx - panX)/zoom; dragNode.y = (sy - panY)/zoom;
     render();
   }
@@ -632,7 +667,7 @@ svg.addEventListener('wheel', (ev) => {
   ev.preventDefault();
   const r = wrap.getBoundingClientRect(); const sx = ev.clientX - r.left, sy = ev.clientY - r.top;
   const before = screenToWorld(sx, sy); const factor = ev.deltaY < 0 ? 1.12 : 1/1.12;
-  zoom = Math.min(fitZoomNow(), Math.max(0.12, zoom * factor)); panX = sx - before.x*zoom; panY = sy - before.y*zoom;
+  zoom = Math.min(Math.min(3, fitZoomNow()*2.2), Math.max(0.12, zoom * factor)); panX = sx - before.x*zoom; panY = sy - before.y*zoom;
   clampView();
 }, { passive: false });
 
@@ -641,14 +676,29 @@ function renderCycle(){
     return `<div class="cyc-item"><div class="cyc-top"><span class="cyc-country">${esc(c.country)}</span><span class="cyc-phase ${c.trend}">${esc(c.phase)}</span></div>
     <div class="cyc-rate"><span class="val">${esc(c.rate)}</span><span class="lab">${esc(c.rate_label)}</span></div><div class="cyc-note">${esc(c.note)}</div></div>`; }).join('');
   document.getElementById('cycAsof').textContent = `（美 ${DATA.cycle.us.as_of} · 中 ${DATA.cycle.cn.as_of}）`;
+  const us = DATA.cycle.us, cn = DATA.cycle.cn;
+  const mini = document.getElementById('cycMini');
+  if (mini) mini.textContent = `${us.phase} ${us.rate} · ${cn.phase} ${cn.rate} — 点「展开」看详情`;
+}
+function updateCycToggle(){
+  const card = document.getElementById('cycleCard');
+  const t = document.getElementById('cycToggle');
+  if (card && t) t.textContent = card.classList.contains('collapsed') ? '展开 ▼' : '收起 ▲';
 }
 
 document.getElementById('btnReset').addEventListener('click', fitView);
 document.getElementById('btnRelayout').addEventListener('click', () => { scatter(); settle(300); resolveOverlaps(80); fitView(); render(); });
-document.getElementById('btnLegend').addEventListener('click', () => legendEl.classList.toggle('hide'));
+document.getElementById('btnLegend').addEventListener('click', () => { legendEl.classList.toggle('hide'); setTimeout(fitView, 60); });
+document.getElementById('cycToggle').addEventListener('click', (e) => {
+  e.stopPropagation();
+  document.getElementById('cycleCard').classList.toggle('collapsed');
+  updateCycToggle();
+  setTimeout(fitView, 60);
+});
 document.getElementById('count').textContent = `${DATA.nodes.length} 个指标 · ${DATA.edges.length} 条传导边`;
 let resizeTimer; window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitView, 120); });
 if (window.innerWidth <= 680) legendEl.classList.add('hide');
+if (window.innerWidth <= 680) document.getElementById('cycleCard').classList.add('collapsed');
 
 /* ================= 数据区 ================= */
 const SERIES = (SERIES_DATA && SERIES_DATA.series) ? SERIES_DATA.series : {};
@@ -932,7 +982,7 @@ function renderDataSection(){
 }
 
 /* 启动 */
-scatter(); settle(300); resolveOverlaps(80); render(); fitView(); renderCycle(); renderDataSection();
+scatter(); settle(300); resolveOverlaps(80); render(); renderCycle(); updateCycToggle(); fitView(); renderDataSection();
 </script>
 </body>
 </html>
