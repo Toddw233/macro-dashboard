@@ -485,14 +485,36 @@ function render(){
   }
   for (const n of nodes) n.el.setAttribute('transform', `translate(${n.x},${n.y})`);
 }
-function fitView(){
-  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
+function contentBox(){
   let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
   nodes.forEach(n => { minX=Math.min(minX,n.x-n.r-40); maxX=Math.max(maxX,n.x+n.r+40); minY=Math.min(minY,n.y-n.r-40); maxY=Math.max(maxY,n.y+n.r+40); });
-  const bw = maxX-minX, bh = maxY-minY;
-  const z = Math.min((w-40)/bw, (h-100)/bh, 1.4); zoom = Math.max(0.2, z);
-  const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
-  panX = w/2 - cx*zoom; panY = (h+30)/2 - cy*zoom; updateTransform();
+  return { minX, maxX, minY, maxY };
+}
+function fitZoomNow(){
+  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
+  const b = contentBox(); const bw = b.maxX-b.minX, bh = b.maxY-b.minY;
+  return Math.max(0.12, Math.min((w-40)/bw, (h-100)/bh, 1.4));
+}
+function clampView(){
+  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
+  const b = contentBox();
+  const padX = 14, padY = 14;
+  const minPX = padX - b.minX*zoom, maxPX = w - padX - b.maxX*zoom;
+  const minPY = padY - b.minY*zoom, maxPY = h - padY - b.maxY*zoom;
+  if (minPX <= maxPX) panX = Math.min(Math.max(panX, minPX), maxPX);
+  else panX = w/2 - ((b.minX+b.maxX)/2)*zoom;
+  if (minPY <= maxPY) panY = Math.min(Math.max(panY, minPY), maxPY);
+  else panY = h/2 - ((b.minY+b.maxY)/2)*zoom;
+  updateTransform();
+}
+function fitView(){
+  const w = wrap.clientWidth || window.innerWidth, h = wrap.clientHeight || window.innerHeight;
+  const b = contentBox(); const bw = b.maxX-b.minX, bh = b.maxY-b.minY;
+  const z = Math.max(0.12, Math.min((w-40)/bw, (h-100)/bh, 1.4));
+  zoom = z;
+  const cx = (b.minX+b.maxX)/2, cy = (b.minY+b.maxY)/2;
+  panX = w/2 - cx*zoom; panY = (h+30)/2 - cy*zoom;
+  clampView();
 }
 
 edges.forEach(e => {
@@ -569,8 +591,8 @@ function updatePinch(){
   const [a,b] = twoPointers(); const dist = Math.hypot(a.x-b.x,a.y-b.y);
   const r = wrap.getBoundingClientRect(); const sx = (a.x+b.x)/2 - r.left, sy = (a.y+b.y)/2 - r.top;
   const before = screenToWorld(sx, sy);
-  zoom = Math.min(3, Math.max(0.18, pinchInfo.zoom * dist / Math.max(1, pinchInfo.dist)));
-  panX = sx - before.x*zoom; panY = sy - before.y*zoom; updateTransform();
+  zoom = Math.min(fitZoomNow(), Math.max(0.12, pinchInfo.zoom * dist / Math.max(1, pinchInfo.dist)));
+  panX = sx - before.x*zoom; panY = sy - before.y*zoom; clampView();
 }
 svg.addEventListener('pointerdown', (ev) => {
   svg.setPointerCapture && svg.setPointerCapture(ev.pointerId);
@@ -586,8 +608,17 @@ svg.addEventListener('pointermove', (ev) => {
   if (Math.abs(ev.clientX-p.sx) + Math.abs(ev.clientY-p.sy) > 4) p.moved = true;
   p.x = ev.clientX; p.y = ev.clientY;
   if (pointers.size >= 2){ updatePinch(); return; }
-  if (dragNode){ const w = screenToWorld(ev.clientX, ev.clientY); if (!dragOff) dragOff = { dx: w.x - dragNode.x, dy: w.y - dragNode.y }; dragNode.x = w.x - dragOff.dx; dragNode.y = w.y - dragOff.dy; render(); }
-  else if (panning && panStart){ panX = panStart.px + (ev.clientX - panStart.x); panY = panStart.py + (ev.clientY - panStart.y); updateTransform(); }
+  if (dragNode){
+    const w = screenToWorld(ev.clientX, ev.clientY); if (!dragOff) dragOff = { dx: w.x - dragNode.x, dy: w.y - dragNode.y };
+    let nx = w.x - dragOff.dx, ny = w.y - dragOff.dy;
+    const W = wrap.clientWidth || window.innerWidth, H = wrap.clientHeight || window.innerHeight;
+    const marg = (dragNode.r + 40) * zoom, edge = 14;
+    const sx = Math.min(Math.max(nx*zoom + panX, edge + marg), Math.max(edge + marg, W - edge - marg));
+    const sy = Math.min(Math.max(ny*zoom + panY, edge + marg), Math.max(edge + marg, H - edge - marg));
+    dragNode.x = (sx - panX)/zoom; dragNode.y = (sy - panY)/zoom;
+    render();
+  }
+  else if (panning && panStart){ panX = panStart.px + (ev.clientX - panStart.x); panY = panStart.py + (ev.clientY - panStart.y); clampView(); }
 });
 svg.addEventListener('pointerup', (ev) => {
   const p = pointers.get(ev.pointerId); pointers.delete(ev.pointerId);
@@ -601,7 +632,8 @@ svg.addEventListener('wheel', (ev) => {
   ev.preventDefault();
   const r = wrap.getBoundingClientRect(); const sx = ev.clientX - r.left, sy = ev.clientY - r.top;
   const before = screenToWorld(sx, sy); const factor = ev.deltaY < 0 ? 1.12 : 1/1.12;
-  zoom = Math.min(3, Math.max(0.18, zoom * factor)); panX = sx - before.x*zoom; panY = sy - before.y*zoom; updateTransform();
+  zoom = Math.min(fitZoomNow(), Math.max(0.12, zoom * factor)); panX = sx - before.x*zoom; panY = sy - before.y*zoom;
+  clampView();
 }, { passive: false });
 
 function renderCycle(){
