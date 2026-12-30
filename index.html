@@ -29,7 +29,7 @@
     border:1px solid var(--panel-border); padding:5px 12px; border-radius:999px; white-space:nowrap; }
 
   /* ===== 图区域 ===== */
-  #graphWrap{ position:relative; height:88vh; min-height:560px; }
+  #graphWrap{ position:relative; height:88vh; min-height:560px; overflow:hidden; }
   #graph{ position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:none; }
   #graph.panning{ cursor:grabbing; }
 
@@ -68,8 +68,8 @@
 
   #detail{ position:absolute; top:12px; right:14px; bottom:12px; width:320px; z-index:18; background:rgba(19,31,51,.97);
     border:1px solid var(--panel-border); border-radius:13px; overflow-y:auto; box-shadow:0 12px 40px rgba(0,0,0,.45);
-    transform:translateX(120%); transition:transform .25s ease; pointer-events:auto; touch-action:pan-y; user-select:text; -webkit-user-select:text; }
-  #detail.open{ transform:translateX(0); }
+    transform:translateX(120%); visibility:hidden; pointer-events:none; transition:transform .25s ease, visibility .25s ease; touch-action:pan-y; user-select:text; -webkit-user-select:text; }
+  #detail.open{ transform:translateX(0); visibility:visible; pointer-events:auto; }
   #detail .inner{ padding:16px 16px 20px; }
   #detail .close{ position:sticky; top:0; float:right; cursor:pointer; background:rgba(255,255,255,.08);
     border:1px solid var(--panel-border); color:var(--text); width:28px; height:28px; line-height:26px; text-align:center; border-radius:7px; font-size:15px; }
@@ -537,7 +537,7 @@ function showDetail(n){
     <div class="sec"><h4>发布频率</h4><p>${esc(n.frequency)}</p></div>`;
   detailEl.classList.add('open');
 }
-detailInner.innerHTML = `<div class="hint"><b>👆 点任意节点</b>看详解。<br><b>🖱 悬停连线</b>看传导。<br><b>🟢 绿线</b>=正向、<b>🔴 红线</b>=负向传导。</div>`;
+detailInner.innerHTML = `<button class="close" onclick="document.getElementById('detail').classList.remove('open')">×</button><div class="hint"><b>👆 点任意节点</b>看详解。<br><b>🖱 悬停连线</b>看传导。<br><b>🟢 绿线</b>=正向、<b>🔴 红线</b>=负向传导。</div>`;
 
 function setNodeHover(nodeId, on){
   const relEdges = new Set(), relNodes = new Set([nodeId]);
@@ -593,6 +593,7 @@ svg.addEventListener('pointerup', (ev) => {
   const p = pointers.get(ev.pointerId); pointers.delete(ev.pointerId);
   if (pointers.size < 2){ pinching = false; pinchInfo = null; }
   if (p && p.node && !p.moved){ showDetail(p.node); }
+  else if (p && !p.node && !p.moved){ detailEl.classList.remove('open'); }
   dragNode = null; dragOff = null; panning = false; svg.classList.remove('panning');
 });
 svg.addEventListener('pointercancel', (ev) => { pointers.delete(ev.pointerId); if (pointers.size < 2){ pinching = false; pinchInfo = null; } dragNode = null; dragOff = null; panning = false; svg.classList.remove('panning'); });
